@@ -5,14 +5,16 @@
 # commit and share.
 
 atlan:
-  base_url: ${ATLAN_BASE_URL}          # e.g. https://eops1.atlan.com
+  base_url: ${ATLAN_BASE_URL}          # e.g. https://<your-tenant>.atlan.com
   # api_key is read from ATLAN_API_KEY in the environment.
 
 # Context Studio repositories to deploy. Either a bare GUID or the full
-# https://<tenant>/context-studio/<guid> URL works.
+# https://<your-tenant>.atlan.com/context-studio/<repo-guid> URL works.
+# List as many as you like — with deployment.mode: unified they combine into ONE agent.
 repos:
-  - https://eops1.atlan.com/context-studio/c3518bd4-9c42-41f4-becf-e50cfa673d9e
-  - https://eops1.atlan.com/context-studio/afd7f592-85bf-4b64-b813-8b1c0d51bbf2
+  - https://<your-tenant>.atlan.com/context-studio/<repo-guid-1>
+  - https://<your-tenant>.atlan.com/context-studio/<repo-guid-2>
+  # - <repo-guid-3>                    # a bare GUID also works
 
 snowflake:
   account: ${SNOWFLAKE_ACCOUNT}
@@ -34,7 +36,7 @@ snowflake:
 deployment:
   # "per_repo"  -> one Cortex Agent per repo (faithful 1:1 mapping).
   # "unified"   -> one Cortex Agent with one Cortex Analyst tool per repo.
-  mode: per_repo
+  mode: unified
 
   agent_name_prefix: atlan_            # per_repo agents: <prefix><repo_slug>
   unified_agent_name: atlan_context_agent

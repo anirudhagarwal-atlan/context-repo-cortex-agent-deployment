@@ -1,4 +1,9 @@
 .env
+secrets/
+*.p8
+
+# internal-only local helpers — never published
+scripts/local/
 .venv/
 build/
 __pycache__/
