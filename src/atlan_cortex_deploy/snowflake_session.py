@@ -116,14 +116,19 @@ class SnowflakeSession:
             )
         return token
 
-    def put_file(self, local_path: Path, stage_fqn: str, *, overwrite: bool = True) -> None:
-        # Forward slashes; AUTO_COMPRESS off for YAML/JSON; OVERWRITE for idempotency.
+    def put_file(self, local_path: Path, stage_dir: str, *, overwrite: bool = True) -> None:
+        """PUT a local file into a stage directory.
+
+        ``stage_dir`` is the fully-qualified stage path WITHOUT the leading ``@``
+        (e.g. ``DB.SCHEMA.STAGE/gtm/skills/account-analysis``). AUTO_COMPRESS is
+        off (YAML/MD must stay uncompressed); OVERWRITE makes it idempotent.
+        """
         local = str(local_path.resolve()).replace("\\", "/")
         sql = (
-            f"PUT 'file://{local}' @{stage_fqn} "
+            f"PUT 'file://{local}' @{stage_dir}/ "
             f"AUTO_COMPRESS=FALSE OVERWRITE={'TRUE' if overwrite else 'FALSE'}"
         )
-        console.print(f"[dim]› PUT {local_path.name} → @{stage_fqn}[/dim]")
+        console.print(f"[dim]› PUT {local_path.name} → @{stage_dir}/[/dim]")
         with self._cursor() as cur:
             cur.execute(sql)
 

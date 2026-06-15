@@ -8,27 +8,32 @@ For each context repo this tool:
    the per-table models, and all skill playbooks).
 2. **Stages** the repo's `cortex/model.yaml` as a Cortex Analyst semantic model
    in Snowflake.
-3. **Indexes** the repo's skills (`skills/<capability>/SKILL.md`) into a Cortex
-   Search service so the agent can retrieve SQL patterns, join paths, and
-   business rules on demand.
+3. **Attaches** the repo's skills (`skills/<capability>/SKILL.md`) as **native
+   [Cortex Agent skills](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-skills)** —
+   each `SKILL.md` folder is uploaded to the stage and listed in the agent's
+   `skills` array; the agent orchestrator selects the relevant skill by
+   name/description at query time and loads its full guidance.
 4. **Creates a Cortex Agent** that wires those together: a text-to-SQL tool over
-   the semantic model, a search tool over the skills, and a SQL-execution tool
-   so the agent returns real rows.
+   the semantic model (which runs the SQL on its warehouse and returns rows) plus
+   the attached skills.
 
 It does this for any number of repos at once.
 
 ```
 Atlan Context Studio repo                  Snowflake
-┌─────────────────────────┐                ┌───────────────────────────────────┐
-│ cortex/model.yaml        │ ── stage ───▶  │ @STAGE/<repo>.yaml  (Analyst model)│
-│ skills/*/SKILL.md        │ ── index ──▶   │ CORTEX SEARCH SERVICE (skills)     │
-│ semantic_models/*.yaml   │                │                                    │
-└─────────────────────────┘                │ CREATE AGENT <repo>                │
-                                            │   ├─ tool: cortex_analyst_text_to_sql
-                                            │   │     (runs SQL on its warehouse) │
-                                            │   └─ tool: cortex_search (skills)  │
-                                            └───────────────────────────────────┘
+┌─────────────────────────┐                ┌─────────────────────────────────────────┐
+│ cortex/model.yaml        │ ── PUT ───▶    │ @STAGE/<repo>/model.yaml  (Analyst model)│
+│ skills/*/SKILL.md        │ ── PUT ───▶    │ @STAGE/<repo>/skills/*/SKILL.md          │
+│ semantic_models/*.yaml   │                │                                          │
+└─────────────────────────┘                │ CREATE AGENT <repo>                      │
+                                            │   ├─ tool:  cortex_analyst_text_to_sql   │
+                                            │   │         (runs SQL on its warehouse)  │
+                                            │   └─ skills: [ <capability> @STAGE/… ]   │
+                                            └─────────────────────────────────────────┘
 ```
+
+Skills are plain `SKILL.md` files on a stage — no Cortex Search service, no
+embeddings, no extra table.
 
 ---
 
@@ -60,10 +65,10 @@ GRANT USAGE ON SCHEMA <db>.<schema> TO ROLE <deploy_role>;
 
 -- Object-creation privileges in the target schema:
 GRANT CREATE SCHEMA ON DATABASE <db> TO ROLE <deploy_role>;
-GRANT CREATE STAGE                 ON SCHEMA <db>.<schema> TO ROLE <deploy_role>;
-GRANT CREATE TABLE                 ON SCHEMA <db>.<schema> TO ROLE <deploy_role>;
-GRANT CREATE CORTEX SEARCH SERVICE ON SCHEMA <db>.<schema> TO ROLE <deploy_role>;
-GRANT CREATE AGENT                 ON SCHEMA <db>.<schema> TO ROLE <deploy_role>;
+GRANT CREATE STAGE ON SCHEMA <db>.<schema> TO ROLE <deploy_role>;
+GRANT CREATE AGENT ON SCHEMA <db>.<schema> TO ROLE <deploy_role>;
+-- The agent reads its semantic model + skill SKILL.md files from the stage:
+GRANT READ, WRITE ON STAGE <db>.<schema>.<stage> TO ROLE <deploy_role>;  -- WRITE for PUT
 
 -- And read access to every source table the semantic models query:
 GRANT USAGE ON DATABASE <source_db> TO ROLE <deploy_role>;
@@ -97,12 +102,10 @@ cp .env.template .env        # fill in Atlan + Snowflake credentials
 
    | Option | Default | Meaning |
    |--------|---------|---------|
-   | `mode` | `per_repo` | `per_repo` = one agent per repo; `unified` = one agent with one analyst tool per repo |
+   | `mode` | `per_repo` | `per_repo` = one agent per repo; `unified` = one agent with one analyst tool per repo (all skills attached) |
    | `agent_name_prefix` | `atlan_` | per-repo agent name = `<prefix><repo_slug>` |
-   | `search_service_name` | `atlan_skills_search` | one shared search service over all skills (filtered per agent) |
    | `orchestration_model` | (account default) | e.g. `claude-3-5-sonnet` |
-   | `target_lag` | `1 hour` | Cortex Search refresh lag |
-   | `create_infra` | `true` | create DB/schema/stage if missing |
+   | `create_infra` | `true` | create DB/schema/stage if missing (warehouse must pre-exist) |
    | `use_rest_api` | `false` | `false` = `CREATE AGENT` SQL; `true` = Cortex Agents REST API |
 
 ## Run
@@ -130,10 +133,11 @@ For target `DB.SCHEMA` (default `CORTEX_AGENTS.PUBLIC`):
 
 | Object | Name | Purpose |
 |--------|------|---------|
-| Stage | `DB.SCHEMA.ATLAN_SEMANTIC_MODELS` | holds `<repo>.yaml` Cortex Analyst models |
-| Table | `DB.SCHEMA.ATLAN_SKILLS` | skills corpus (one row per `SKILL.md`) |
-| Cortex Search Service | `DB.SCHEMA.atlan_skills_search` | semantic retrieval over the skills |
-| Agent(s) | `DB.SCHEMA.atlan_<repo_slug>` (per_repo) or `DB.SCHEMA.atlan_context_agent` (unified) | the deployable Cortex Agent(s) |
+| Stage | `DB.SCHEMA.ATLAN_SEMANTIC_MODELS` | holds `<repo>/model.yaml` (Analyst models) and `<repo>/skills/<cap>/SKILL.md` (agent skills) |
+| Agent(s) | `DB.SCHEMA.ATLAN_<REPO_SLUG>` (per_repo) or `DB.SCHEMA.ATLAN_CONTEXT_AGENT` (unified) | the deployable Cortex Agent(s), each with a Cortex Analyst tool + attached skills |
+
+No table or Cortex Search service is created — skills are stage-resident
+`SKILL.md` files referenced directly by the agent.
 
 ## Using the deployed agent
 
@@ -148,8 +152,8 @@ For target `DB.SCHEMA` (default `CORTEX_AGENTS.PUBLIC`):
 
 | Atlan Context Studio | Snowflake Cortex |
 |----------------------|------------------|
-| `cortex/model.yaml` (assembled semantic model) | Cortex Analyst semantic model, staged as `@STAGE/<repo>.yaml`, used by a `cortex_analyst_text_to_sql` tool |
-| `skills/<capability>/SKILL.md` | rows in the skills table → `cortex_search` service → a `cortex_search` tool (per-repo filtered by `REPO_SLUG`) |
+| `cortex/model.yaml` (assembled semantic model) | Cortex Analyst semantic model, staged at `@STAGE/<repo>/model.yaml`, used by a `cortex_analyst_text_to_sql` tool |
+| `skills/<capability>/SKILL.md` | native **agent skill**: uploaded to `@STAGE/<repo>/skills/<capability>/`, listed in the agent's `skills` array (frontmatter `name`/`description` added so Cortex can register it) |
 | repo description + skill index | agent `instructions` (response + orchestration + sample questions) |
 | `simulation_golden.json` questions | agent `sample_questions` |
 
@@ -171,6 +175,14 @@ verified queries, and metrics carry straight through.
 - **`CREATE AGENT` unsupported** — your account may not have Cortex Agents
   enabled, or the region lacks it. Set `use_rest_api: true` to try the REST
   path, or contact Snowflake to enable Cortex Agents.
+- **`CREATE AGENT` rejects `skills`** — attaching skills via `CREATE … FROM
+  SPECIFICATION` is newer than the REST `PUT` / `ALTER AGENT … MODIFY LIVE
+  VERSION` paths. The `deploy` command **auto-falls back to the REST API**
+  (the documented method for skills) if the SQL CREATE fails on an agent that
+  has skills. To force REST from the start, set `use_rest_api: true`. If running
+  `DEPLOY.sql` manually and CREATE rejects `skills`, create the agent without the
+  `skills:` block, then run `ALTER AGENT <name> MODIFY LIVE VERSION SET
+  SPECIFICATION = $$ <full spec incl. skills> $$;`.
 
 ## Layout
 

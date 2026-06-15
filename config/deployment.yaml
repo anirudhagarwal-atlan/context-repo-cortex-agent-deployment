@@ -20,8 +20,8 @@ snowflake:
   role: ${SNOWFLAKE_ROLE}
   warehouse: ${SNOWFLAKE_WAREHOUSE}
 
-  # Where the deployed objects live (semantic-model stage, skills table,
-  # search service, and — by default — the agents themselves).
+  # Where the deployed objects live (the stage holding model YAMLs + skill
+  # SKILL.md folders, and — by default — the agents themselves).
   database: CORTEX_AGENTS
   schema: PUBLIC
   stage: ATLAN_SEMANTIC_MODELS
@@ -38,17 +38,16 @@ deployment:
 
   agent_name_prefix: atlan_            # per_repo agents: <prefix><repo_slug>
   unified_agent_name: atlan_context_agent
-  search_service_name: atlan_skills_search
-  skills_table: ATLAN_SKILLS
+
+  # Each repo's skills/<capability>/SKILL.md folders are uploaded to the stage and
+  # attached to the agent as NATIVE Cortex Agent skills (the agent selects the
+  # relevant skill by name/description at query time). No Cortex Search service.
 
   # Orchestration model for the agent. Leave blank to use the Snowflake account
   # default. Example: claude-3-5-sonnet
   orchestration_model:
 
-  target_lag: 1 hour                   # Cortex Search refresh lag
-  embedding_model:                     # blank -> Cortex Search default
-
-  create_infra: true                   # create db/schema/stage/warehouse if missing
+  create_infra: true                   # create db/schema/stage if missing (warehouse must pre-exist)
   use_rest_api: false                  # false = CREATE AGENT via SQL; true = REST API
 
   # The Cortex Analyst tool already runs its generated SQL (on its

@@ -1,8 +1,8 @@
 """Stage 4 — post-deploy verification.
 
-Confirms the staged models, skills table/search service, and agents exist, and
-optionally runs one natural-language question through the first agent via the
-Cortex Agents run REST endpoint.
+Confirms the staged model + skill files and the agents exist, and optionally
+runs one natural-language question through the first agent via the Cortex Agents
+run REST endpoint.
 """
 
 from __future__ import annotations
@@ -22,22 +22,18 @@ def verify_deployment(plan: DeploymentPlan, *, ask: str | None = None) -> dict:
     with SnowflakeSession(sf) as sess:
         sess.execute(f"USE WAREHOUSE {sf.warehouse}", echo=False)
 
-        console.rule("[bold]Stage files")
+        console.rule("[bold]Stage files (models + skills)")
         files = sess.execute(f"LIST @{sf.fqn_stage}", echo=False)
-        staged_names = {str(r[0]).split("/")[-1] for r in files}
-        for sm in plan.staged_models:
-            ok = sm.staged_name in staged_names
-            _check(report, f"staged model {sm.staged_name}", ok)
+        # LIST returns stage-relative paths like '<stage>/<slug>/model.yaml'.
+        listed = {str(r[0]) for r in files}
 
-        console.rule("[bold]Skills table + search service")
-        rows = sess.execute(f"SELECT COUNT(*) FROM {plan.skills_table_fqn}", echo=False)
-        n = rows[0][0] if rows else 0
-        _check(report, f"skills table {plan.skills_table_fqn} ({n} rows)", n > 0)
-        try:
-            sess.execute(f"DESCRIBE CORTEX SEARCH SERVICE {plan.search_service_fqn}", echo=False)
-            _check(report, f"search service {plan.search_service_fqn}", True)
-        except Exception as e:  # noqa: BLE001
-            _check(report, f"search service {plan.search_service_fqn}", False, str(e))
+        def _present(suffix: str) -> bool:
+            return any(p.endswith(suffix) for p in listed)
+
+        for sm in plan.staged_models:
+            _check(report, f"model {sm.repo_slug}/model.yaml", _present(f"{sm.repo_slug}/model.yaml"))
+        for sk in plan.skills:
+            _check(report, f"skill {sk.name}", _present(f"{sk.repo_slug}/skills/{sk.capability}/SKILL.md"))
 
         console.rule("[bold]Agents")
         agent_db = sf.agent_database or sf.database

@@ -57,11 +57,7 @@ class DeploymentConfig:
     mode: str = "per_repo"                  # "per_repo" | "unified"
     agent_name_prefix: str = "atlan_"
     unified_agent_name: str = "atlan_context_agent"
-    search_service_name: str = "atlan_skills_search"
-    skills_table: str = "ATLAN_SKILLS"
     orchestration_model: str | None = None  # None -> Snowflake account default
-    target_lag: str = "1 hour"
-    embedding_model: str | None = None      # None -> Cortex Search default
     create_infra: bool = True               # create db/schema/stage if absent (warehouse must pre-exist)
     use_rest_api: bool = False              # CREATE AGENT via SQL (False) or REST (True)
     # The Cortex Analyst tool already executes its generated SQL on its
@@ -119,11 +115,7 @@ class Config:
             mode=dep_raw.get("mode", "per_repo"),
             agent_name_prefix=dep_raw.get("agent_name_prefix", "atlan_"),
             unified_agent_name=dep_raw.get("unified_agent_name", "atlan_context_agent"),
-            search_service_name=dep_raw.get("search_service_name", "atlan_skills_search"),
-            skills_table=dep_raw.get("skills_table", "ATLAN_SKILLS"),
             orchestration_model=dep_raw.get("orchestration_model"),
-            target_lag=dep_raw.get("target_lag", "1 hour"),
-            embedding_model=dep_raw.get("embedding_model"),
             create_infra=bool(dep_raw.get("create_infra", True)),
             use_rest_api=bool(dep_raw.get("use_rest_api", False)),
             include_sql_exec=bool(dep_raw.get("include_sql_exec", False)),

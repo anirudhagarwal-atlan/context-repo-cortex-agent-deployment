@@ -83,7 +83,7 @@ def deploy(config_path: str, build_dir: str, yes: bool):
 @_build_opt
 @click.option("--ask", default=None, help="Run one question through the first agent.")
 def verify(config_path: str, build_dir: str, ask: str | None):
-    """Post-deploy checks: stage files, search service, agents (+ optional test question)."""
+    """Post-deploy checks: staged models + skills, agents (+ optional test question)."""
     cfg = Config.load(config_path, build_dir=build_dir)
     plan = build_plan(cfg, cfg.build_dir / "repos", cfg.build_dir / "deploy")
     verify_deployment(plan, ask=ask)
