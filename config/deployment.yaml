@@ -1,0 +1,59 @@
+# Atlan → Snowflake Cortex Agent deployment config.
+#
+# Secrets come from environment / .env (see .env.template). ${VAR} tokens below
+# are substituted from the environment at load time, so this file is safe to
+# commit and share.
+
+atlan:
+  base_url: ${ATLAN_BASE_URL}          # e.g. https://eops1.atlan.com
+  # api_key is read from ATLAN_API_KEY in the environment.
+
+# Context Studio repositories to deploy. Either a bare GUID or the full
+# https://<tenant>/context-studio/<guid> URL works.
+repos:
+  - https://eops1.atlan.com/context-studio/c3518bd4-9c42-41f4-becf-e50cfa673d9e
+  - https://eops1.atlan.com/context-studio/afd7f592-85bf-4b64-b813-8b1c0d51bbf2
+
+snowflake:
+  account: ${SNOWFLAKE_ACCOUNT}
+  user: ${SNOWFLAKE_USER}
+  role: ${SNOWFLAKE_ROLE}
+  warehouse: ${SNOWFLAKE_WAREHOUSE}
+
+  # Where the deployed objects live (semantic-model stage, skills table,
+  # search service, and — by default — the agents themselves).
+  database: CORTEX_AGENTS
+  schema: PUBLIC
+  stage: ATLAN_SEMANTIC_MODELS
+
+  # Auth: "keypair" (recommended for service accounts) or "password".
+  auth: keypair
+  # For keypair: set SNOWFLAKE_PRIVATE_KEY_PATH (+ optional passphrase) in .env.
+  # For password: set SNOWFLAKE_PASSWORD in .env.
+
+deployment:
+  # "per_repo"  -> one Cortex Agent per repo (faithful 1:1 mapping).
+  # "unified"   -> one Cortex Agent with one Cortex Analyst tool per repo.
+  mode: per_repo
+
+  agent_name_prefix: atlan_            # per_repo agents: <prefix><repo_slug>
+  unified_agent_name: atlan_context_agent
+  search_service_name: atlan_skills_search
+  skills_table: ATLAN_SKILLS
+
+  # Orchestration model for the agent. Leave blank to use the Snowflake account
+  # default. Example: claude-3-5-sonnet
+  orchestration_model:
+
+  target_lag: 1 hour                   # Cortex Search refresh lag
+  embedding_model:                     # blank -> Cortex Search default
+
+  create_infra: true                   # create db/schema/stage/warehouse if missing
+  use_rest_api: false                  # false = CREATE AGENT via SQL; true = REST API
+
+  # The Cortex Analyst tool already runs its generated SQL (on its
+  # execution_environment warehouse) and returns rows, so an explicit SQL-exec
+  # tool is OFF by default. Enable only if your account needs it; set the type
+  # string to match your release ("cortex_analyst_sql_exec" or "sql_exec").
+  include_sql_exec: false
+  # sql_exec_tool_type: cortex_analyst_sql_exec
